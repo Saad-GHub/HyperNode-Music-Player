@@ -74,9 +74,11 @@ structures** (no STL containers). A React + Electron front-end draws the UI, and
 * Media keys and OS media overlay (Media Session), tray menu, always-on-top mini player
 * Shortcuts: `Space` play/pause · `Ctrl+F` search · `Ctrl+←/→` previous/next · `Ctrl+Z` / `Ctrl+Y` undo/redo
 
-| Lyrics | Light mode | Mini player |
+| Songs | Manage Folders | Light mode |
 |---|---|---|
-| ![](docs/screenshots/songs-lyrics.png) | ![](docs/screenshots/light-mode.png) | ![](docs/screenshots/mini-player.png) |
+| ![](docs/screenshots/songs.png) | ![](docs/screenshots/manage-folders.png) | ![](docs/screenshots/light-mode.png) |
+
+![Mini player](docs/screenshots/mini-player.png)
 
 ## 4. Project layout
 
