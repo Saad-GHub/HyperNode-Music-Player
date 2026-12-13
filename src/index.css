@@ -1,0 +1,207 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #1c1c1e;
+  --color-foreground: #ffffff;
+  --color-card: #2c2c2e;
+  --color-card-foreground: #ffffff;
+  --color-muted: #3a3a3c;
+  --color-muted-foreground: #98989f;
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-primary: #fa2d48;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #2c2c2e;
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff453a;
+  --color-destructive-foreground: #ffffff;
+
+  /* Surfaces (swapped by html.light) */
+  --color-surface: #1c1c1e;
+  --color-sidebar: #252527;
+  --color-bar: #2a2a2c;
+  --color-panel: #232325;
+  --color-lcd: #1e1e20;
+  --color-elevated: #2c2c2e;
+  --color-placeholder: #3a3a3c;
+  --color-accent-red: #fa2d48;
+  --color-accent-red-hover: #ff4d65;
+  /* Always white, e.g. text on the red accent or on artwork */
+  --color-snow: #ffffff;
+
+  --animate-eq: eq 0.9s ease-in-out infinite;
+  --animate-fade-up: fade-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop: pop 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes eq {
+    0%, 100% { transform: scaleY(0.3); }
+    50% { transform: scaleY(1); }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+}
+
+/* Light theme: every text-white / bg-white/x utility reads var(--color-white),
+   so flipping white <-> near-black turns translucent white overlays into
+   translucent dark ones. Surfaces get their own light values. */
+html.light {
+  --color-white: #1d1d1f;
+  --color-black: #ffffff;
+  --color-surface: #ffffff;
+  --color-sidebar: #f5f5f7;
+  --color-bar: #fbfbfd;
+  --color-panel: #f7f7f9;
+  --color-lcd: #f0f0f3;
+  --color-elevated: #ffffff;
+  --color-placeholder: #e5e5ea;
+  color-scheme: light;
+}
+html.light body {
+  background: #ffffff;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+html.light input[type="range"].am-slider {
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.6) 0%,
+    rgba(0, 0, 0, 0.6) calc(var(--p) * 1%),
+    rgba(0, 0, 0, 0.12) calc(var(--p) * 1%),
+    rgba(0, 0, 0, 0.12) 100%
+  );
+}
+html.light input[type="range"].am-slider.lcd {
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.5) 0%,
+    rgba(0, 0, 0, 0.5) calc(var(--p) * 1%),
+    rgba(0, 0, 0, 0.1) calc(var(--p) * 1%),
+    rgba(0, 0, 0, 0.1) 100%
+  );
+}
+html.light input[type="range"].am-slider::-webkit-slider-thumb {
+  background: #ffffff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25), 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface);
+  color: var(--color-white);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+button {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid rgba(250, 45, 72, 0.7);
+  outline-offset: 2px;
+}
+
+/* Thin overlay-style scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* Range slider with filled track: set --p (0–100) inline */
+input[type="range"].am-slider {
+  --p: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.85) calc(var(--p) * 1%),
+    rgba(255, 255, 255, 0.16) calc(var(--p) * 1%),
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  transition: height 0.15s ease;
+}
+input[type="range"].am-slider:hover {
+  height: 6px;
+}
+input[type="range"].am-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+input[type="range"].am-slider:hover::-webkit-slider-thumb,
+input[type="range"].am-slider:active::-webkit-slider-thumb {
+  opacity: 1;
+}
+input[type="range"].am-slider.lcd {
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.7) 0%,
+    rgba(255, 255, 255, 0.7) calc(var(--p) * 1%),
+    rgba(255, 255, 255, 0.12) calc(var(--p) * 1%),
+    rgba(255, 255, 255, 0.12) 100%
+  );
+}
+input[type="range"].am-slider.lcd:hover {
+  height: 5px;
+}
+
+/* Equalizer bars for the "now playing" indicator */
+.eq-bar {
+  transform-origin: bottom;
+  animation: var(--animate-eq);
+}
+.eq-paused .eq-bar {
+  animation-play-state: paused;
+  transform: scaleY(0.3);
+}

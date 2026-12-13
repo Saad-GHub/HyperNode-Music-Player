@@ -1,0 +1,62 @@
+{
+  "name": "hypernode-music-player",
+  "version": "1.0.0",
+  "description": "HyperNode Music Player — Offline Music Player & Playlist Management System powered by manual C++ pointer data structures, JSON IPC, and Electron GUI.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "dist": "vite build && electron-builder --win portable",
+    "build:cpp": "g++ -std=c++14 -O2 -static -static-libgcc -static-libstdc++ -Wall -Wextra dsa_engine.cpp -o dsa_engine.exe",
+    "test:cpp": "node test_engine.js"
+  },
+  "build": {
+    "appId": "com.ist.hypernode.musicplayer",
+    "productName": "HyperNode Music Player",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "build/icon.png",
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      "dsa_engine.exe",
+      {
+        "from": "demo_tracks",
+        "to": "demo_tracks"
+      }
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "HyperNode-Music-Player-Setup-Portable.exe"
+    }
+  },
+  "author": "Muhammad Saad Ali Khan (251201044) | Usman Tahir (251201024)",
+  "license": "MIT",
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.83.0",
+    "music-metadata": "^11.16.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.1"
+  }
+}
