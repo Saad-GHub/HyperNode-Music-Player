@@ -45,7 +45,7 @@ export default function App() {
   const graphRef = useRef(null);
   const searchRef = useRef(null);
 
-  /* ── Engine + playback state ── */
+  // ----- Engine + playback state -----
   const [appState, setAppState] = useState(null);
   const [searchResults, setSearchResults] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,7 +59,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [sortState, setSortState] = useState(null);
 
-  /* ── UI state ── */
+  // ----- UI state -----
   const [theme, setTheme] = useState(() => loadPref('theme', 'dark'));
   const [sidePanel, setSidePanel] = useState(() => loadPref('sidePanel', 'next'));
   const [eq, setEqState] = useState(() => loadPref('eq', { enabled: false, preset: 'Flat', gains: [...EQ_PRESETS.Flat], preamp: 0 }));
@@ -74,7 +74,7 @@ export default function App() {
   // Latest values for callbacks registered once (media keys, tray, audio events)
   const live = useRef({});
 
-  /* ───────────────────────── Engine bridge ───────────────────────── */
+  // ----- Engine bridge -----
 
   const playTrackAudio = (song, modeLabel) => {
     if (!song) return;
@@ -141,7 +141,7 @@ export default function App() {
     graphRef.current = new AudioGraph(audioRef.current);
   }, []);
 
-  /* ───────────────────────── Derived data ───────────────────────── */
+  // ----- Derived data -----
 
   const counts = appState?.counts || {};
   const allLibrary = appState?.library || [];
@@ -162,7 +162,7 @@ export default function App() {
 
   live.current = { ...live.current, playbackMode, appState, libraryRows, activeTrack, isPlaying };
 
-  /* ───────────────────────── Preferences & theme ───────────────────────── */
+  // ----- Preferences & theme -----
 
   useEffect(() => {
     document.documentElement.classList.toggle('light', theme === 'light');
@@ -180,7 +180,7 @@ export default function App() {
     }
   }, [eq]);
 
-  /* ───────────────────────── Library / file actions ───────────────────────── */
+  // ----- Library / file actions -----
 
   const handleScanFolder = async () => {
     const off = api.onScanProgress(({ done, total, file }) => {
@@ -277,7 +277,7 @@ export default function App() {
     }
   };
 
-  /* ───────────────────────── Search (live, debounced) ───────────────────────── */
+  // ----- Search (live, debounced) -----
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -297,7 +297,7 @@ export default function App() {
     setSearchResults(null);
   };
 
-  /* ───────────────────────── Track actions ───────────────────────── */
+  // ----- Track actions -----
 
   const playFromLibrary = (s) => runCmd(`PUSH_HIST|${s.id}`, { modeOnTrack: 'Library', silent: true });
 
@@ -358,7 +358,7 @@ export default function App() {
 
   const openMenuAt = (x, y, items) => setMenu({ x, y, items });
 
-  /* ───────────────────────── Playlists (list of lists) ───────────────────────── */
+  // ----- Playlists (list of lists) -----
 
   const openPlaylist = async (name) => {
     if (name !== activePlaylist) await runCmd(`PL_SWITCH|${sanitizePipe(name)}`, { silent: true });
@@ -420,7 +420,7 @@ export default function App() {
       }
     });
 
-  /* ───────────────────────── Transport ───────────────────────── */
+  // ----- Transport -----
 
   const togglePlayPause = () => {
     const audio = audioRef.current;
@@ -533,7 +533,7 @@ export default function App() {
 
   live.current.actions = { togglePlayPause, advanceNextTrack, goPrevious, undo, redo, seek };
 
-  /* ───────────────────────── Lyrics ───────────────────────── */
+  // ----- Lyrics -----
 
   useEffect(() => {
     let alive = true;
@@ -548,7 +548,7 @@ export default function App() {
     };
   }, [activeTrack?.id, activeTrack?.filePath]);
 
-  /* ───────────────────────── OS integration: media keys, tray, mini ───────────────────────── */
+  // ----- OS integration: media keys, tray, mini -----
 
   useEffect(() => {
     const ms = navigator.mediaSession;
@@ -601,7 +601,7 @@ export default function App() {
     };
   }, []);
 
-  /* ───────────────────────── Keyboard shortcuts ───────────────────────── */
+  // ----- Keyboard shortcuts -----
 
   useEffect(() => {
     const onKey = (e) => {
@@ -632,7 +632,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [modal]);
 
-  /* ───────────────────────── Context value ───────────────────────── */
+  // ----- Context value -----
 
   const ctx = {
     appState,

@@ -1,29 +1,14 @@
-/**
- * HyperNode Music Player - Manual C++ Data Structures & Algorithms Engine
+/*
+ * HyperNode Music Player - C++ engine
+ * DSA semester project: Muhammad Saad Ali Khan (251201044), Usman Tahir (251201024)
  *
- * Every data structure is built from scratch with raw heap pointers
- * (new / delete). No STL containers are used (no std::vector, std::list,
- * std::stack, std::queue, std::map, std::unordered_map, std::sort ...).
- * std::string, string streams and file streams are used only for text I/O.
+ * All the data structures here are written by hand with new/delete:
+ * singly, doubly and circular linked lists, a queue, stacks, a hash table,
+ * a BST and a max-heap, plus merge sort and Fisher-Yates shuffle.
+ * We only use string and the stream classes for reading and writing text.
  *
- * Data Structures:
- *  1. Singly Linked List (SLL)    -> Master Song Library            (SNode, head/tail)
- *  2. Doubly Linked List (DLL)    -> Playlists                      (DNode, head/tail/current)
- *  3. List of Lists               -> Playlist Collection            (PlaylistNode -> DLL)
- *  4. Circular Linked List (CLL)  -> Repeat-All Loop Mode           (CNode, tail->next == head)
- *  5. Linked Queue (FIFO)         -> "Up Next" Play Queue           (QNode, front/rear)
- *  6. Linked Stack (LIFO)         -> Recently Played, Undo, Redo    (StNode, top)
- *  7. Hash Table (chaining)       -> O(1) Song-ID index             (HashEntry buckets, rehashing)
- *  8. Binary Search Tree (BST)    -> Group library by Artist/Album  (BSTNode, in-order traversal)
- *  9. Binary Max-Heap (array)     -> Most Played songs              (heapify + extract-max)
- *
- * Algorithms:
- *  - Merge Sort on a singly linked list (pointer relinking, stable, O(N log N))
- *  - Fisher-Yates shuffle on a doubly linked list (relinks DNodes)
- *  - djb2 string hashing, linear search, BST in-order traversal
- *  - Text serialisation of every structure to disk (SAVE / LOAD)
- *
- * Protocol: one command per line on stdin, one JSON object per line on stdout.
+ * The Electron app sends one command per line on stdin and we answer
+ * with one line of JSON on stdout.
  */
 
 #include <cctype>
@@ -34,103 +19,100 @@
 #include <sstream>
 #include <string>
 
-// ============================================================================
-// Allocation tracking (used to prove there are no memory leaks)
-// ============================================================================
-// Every node type embeds a NodeCounter, so creating a node increments
-// g_liveNodes and deleting it decrements it. Arrays go through allocArray /
-// freeArray. After RESET_ALL the counters must return to their baseline.
+using namespace std;
 
-static long g_liveNodes = 0;
-static long g_totalAllocs = 0;
-static long g_liveArrays = 0;
+// ===== Memory tracking (to check for leaks) =====
+// every node has a NodeCounter inside it, so we can count how many nodes
+// are alive. after RESET_ALL this should go back to the starting value.
+
+static long liveNodes = 0;
+static long totalAllocs = 0;
+static long liveArrays = 0;
 
 struct NodeCounter {
-    NodeCounter() { ++g_liveNodes; ++g_totalAllocs; }
-    NodeCounter(const NodeCounter&) { ++g_liveNodes; ++g_totalAllocs; }
+    NodeCounter() { ++liveNodes; ++totalAllocs; }
+    NodeCounter(const NodeCounter&) { ++liveNodes; ++totalAllocs; }
     NodeCounter& operator=(const NodeCounter&) { return *this; }
-    ~NodeCounter() { --g_liveNodes; }
+    ~NodeCounter() { --liveNodes; }
 };
 
 template <typename T>
-static T* allocArray(int n) {
-    ++g_liveArrays;
+static T* newArray(int n) {
+    ++liveArrays;
     return new T[n > 0 ? n : 1];
 }
 
 template <typename T>
-static void freeArray(T* p) {
+static void deleteArray(T* p) {
     if (p != nullptr) {
-        --g_liveArrays;
+        --liveArrays;
         delete[] p;
     }
 }
 
-// ============================================================================
-// Domain Model & String Utilities
-// ============================================================================
+// ===== Song struct and string helpers =====
 
 struct Song {
-    std::string id;
-    std::string title;
-    std::string artist;
-    std::string album;
-    std::string duration;
-    std::string filePath;
+    string id;
+    string title;
+    string artist;
+    string album;
+    string duration;
+    string filePath;
     int plays;
     Song() : plays(0) {}
 };
 
-static std::string trimStr(const std::string& s) {
+static string trim(const string& s) {
     size_t start = 0;
-    while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) ++start;
+    while (start < s.size() && isspace(static_cast<unsigned char>(s[start]))) ++start;
     size_t end = s.size();
-    while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+    while (end > start && isspace(static_cast<unsigned char>(s[end - 1]))) --end;
     return s.substr(start, end - start);
 }
 
-static std::string toLowerStr(const std::string& s) {
-    std::string out = s;
+static string toLower(const string& s) {
+    string out = s;
     for (size_t i = 0; i < out.size(); ++i) {
-        out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
+        out[i] = static_cast<char>(tolower(static_cast<unsigned char>(out[i])));
     }
     return out;
 }
 
-static bool containsIgnoreCase(const std::string& haystack, const std::string& needle) {
+static bool containsText(const string& haystack, const string& needle) {
     if (needle.empty()) return true;
-    return toLowerStr(haystack).find(toLowerStr(needle)) != std::string::npos;
+    return toLower(haystack).find(toLower(needle)) != string::npos;
 }
 
-static int parseIntSafe(const std::string& s, int fallback) {
-    std::string t = trimStr(s);
+static int toInt(const string& s, int fallback) {
+    string t = trim(s);
     if (t.empty()) return fallback;
     int sign = 1;
     size_t i = 0;
     if (t[0] == '-') { sign = -1; i = 1; }
     long value = 0;
     for (; i < t.size(); ++i) {
-        if (!std::isdigit(static_cast<unsigned char>(t[i]))) return fallback;
+        if (!isdigit(static_cast<unsigned char>(t[i]))) return fallback;
         value = value * 10 + (t[i] - '0');
         if (value > 1000000000L) return fallback;
     }
     return static_cast<int>(value * sign);
 }
 
-static std::string intToStr(long v) {
-    std::ostringstream oss;
+static string numToStr(long v) {
+    ostringstream oss;
     oss << v;
     return oss.str();
 }
 
 // "m:ss" or "h:mm:ss" -> seconds
-static int durationToSeconds(const std::string& d) {
+static int durationToSeconds(const string& d) {
     int total = 0;
     int part = 0;
     bool any = false;
     for (size_t i = 0; i < d.size(); ++i) {
         char c = d[i];
-        if (std::isdigit(static_cast<unsigned char>(c))) {
+        if (isdigit(static_cast<unsigned char>(c))) {
             part = part * 10 + (c - '0');
             any = true;
         } else if (c == ':') {
@@ -143,8 +125,8 @@ static int durationToSeconds(const std::string& d) {
     return any ? total * 60 + part : 0;
 }
 
-static std::string escapeJson(const std::string& s) {
-    std::ostringstream oss;
+static string escapeJson(const string& s) {
+    ostringstream oss;
     for (size_t i = 0; i < s.size(); ++i) {
         char c = s[i];
         switch (c) {
@@ -167,8 +149,8 @@ static std::string escapeJson(const std::string& s) {
     return oss.str();
 }
 
-static std::string songToJson(const Song& s) {
-    std::ostringstream oss;
+static string songToJson(const Song& s) {
+    ostringstream oss;
     oss << "{\"id\":\"" << escapeJson(s.id) << "\","
         << "\"title\":\"" << escapeJson(s.title) << "\","
         << "\"artist\":\"" << escapeJson(s.artist) << "\","
@@ -179,16 +161,16 @@ static std::string songToJson(const Song& s) {
     return oss.str();
 }
 
-// Compare two songs by a named field. Returns <0, 0, >0.
-static int compareStr(const std::string& a, const std::string& b) {
-    std::string x = toLowerStr(a);
-    std::string y = toLowerStr(b);
+// compare two songs by the chosen field: negative = a first, 0 = same, positive = b first
+static int compareStr(const string& a, const string& b) {
+    string x = toLower(a);
+    string y = toLower(b);
     if (x < y) return -1;
     if (x > y) return 1;
     return 0;
 }
 
-static int compareSongs(const Song& a, const Song& b, const std::string& field) {
+static int compareSongs(const Song& a, const Song& b, const string& field) {
     if (field == "artist") {
         int c = compareStr(a.artist, b.artist);
         return c != 0 ? c : compareStr(a.title, b.title);
@@ -209,12 +191,12 @@ static int compareSongs(const Song& a, const Song& b, const std::string& field) 
     return compareStr(a.title, b.title);
 }
 
-// Small xorshift32 PRNG (no <random> needed)
-class XorShift32 {
+// simple random number generator for shuffle
+class RandomGen {
 private:
     unsigned int state;
 public:
-    XorShift32() : state(static_cast<unsigned int>(std::time(nullptr)) ^ 0x9E3779B9u) {
+    RandomGen() : state(static_cast<unsigned int>(time(nullptr)) ^ 0x9E3779B9u) {
         if (state == 0) state = 2463534242u;
     }
     unsigned int next() {
@@ -230,9 +212,7 @@ public:
     }
 };
 
-// ============================================================================
-// 1. Singly Linked List node (needed by the hash index)
-// ============================================================================
+// ===== Node for the singly linked list =====
 
 struct SNode {
     NodeCounter tracker;
@@ -241,26 +221,24 @@ struct SNode {
     explicit SNode(const Song& s) : data(s), next(nullptr) {}
 };
 
-// ============================================================================
-// 7. Hash Table with separate chaining — Song ID -> SNode*
-// ============================================================================
+// ===== Hash table (separate chaining): song ID -> node =====
 
 struct HashEntry {
     NodeCounter tracker;
-    std::string key;
+    string key;
     SNode* node;
     HashEntry* next;
-    HashEntry(const std::string& k, SNode* n) : key(k), node(n), next(nullptr) {}
+    HashEntry(const string& k, SNode* n) : key(k), node(n), next(nullptr) {}
 };
 
-class SongHashIndex {
+class SongHashTable {
 private:
     HashEntry** buckets;
     int capacity;
     int count;
     int rehashCount;
 
-    static unsigned long djb2(const std::string& s) {
+    static unsigned long djb2(const string& s) {
         unsigned long h = 5381;
         for (size_t i = 0; i < s.size(); ++i) {
             h = ((h << 5) + h) + static_cast<unsigned char>(s[i]); // h * 33 + c
@@ -268,17 +246,17 @@ private:
         return h;
     }
 
-    int bucketOf(const std::string& key) const {
+    int getBucket(const string& key) const {
         return static_cast<int>(djb2(key) % static_cast<unsigned long>(capacity));
     }
 
     void allocBuckets(int cap) {
         capacity = cap;
-        buckets = allocArray<HashEntry*>(cap);
+        buckets = newArray<HashEntry*>(cap);
         for (int i = 0; i < cap; ++i) buckets[i] = nullptr;
     }
 
-    // Double the table and relink every existing entry (no new entries allocated)
+    // table is getting full, so make it 2x bigger and move every song again
     void rehash(int newCap) {
         HashEntry** old = buckets;
         int oldCap = capacity;
@@ -287,26 +265,26 @@ private:
             HashEntry* e = old[i];
             while (e != nullptr) {
                 HashEntry* nxt = e->next;
-                int b = bucketOf(e->key);
+                int b = getBucket(e->key);
                 e->next = buckets[b];
                 buckets[b] = e;
                 e = nxt;
             }
         }
-        freeArray(old);
+        deleteArray(old);
         ++rehashCount;
     }
 
 public:
-    SongHashIndex() : buckets(nullptr), capacity(0), count(0), rehashCount(0) {
+    SongHashTable() : buckets(nullptr), capacity(0), count(0), rehashCount(0) {
         allocBuckets(16);
     }
-    ~SongHashIndex() {
+    ~SongHashTable() {
         clear();
-        freeArray(buckets);
+        deleteArray(buckets);
     }
-    SongHashIndex(const SongHashIndex&) = delete;
-    SongHashIndex& operator=(const SongHashIndex&) = delete;
+    SongHashTable(const SongHashTable&) = delete;
+    SongHashTable& operator=(const SongHashTable&) = delete;
 
     void clear() {
         for (int i = 0; i < capacity; ++i) {
@@ -324,8 +302,8 @@ public:
     int size() const { return count; }
     int getCapacity() const { return capacity; }
 
-    SNode* get(const std::string& key) const {
-        HashEntry* e = buckets[bucketOf(key)];
+    SNode* get(const string& key) const {
+        HashEntry* e = buckets[getBucket(key)];
         while (e != nullptr) {
             if (e->key == key) return e->node;
             e = e->next;
@@ -333,8 +311,8 @@ public:
         return nullptr;
     }
 
-    void put(const std::string& key, SNode* node) {
-        int b = bucketOf(key);
+    void put(const string& key, SNode* node) {
+        int b = getBucket(key);
         HashEntry* e = buckets[b];
         while (e != nullptr) {
             if (e->key == key) {
@@ -344,7 +322,7 @@ public:
             e = e->next;
         }
         HashEntry* entry = new HashEntry(key, node);
-        entry->next = buckets[b]; // insert at head of chain: O(1)
+        entry->next = buckets[b]; // add at the front of the chain
         buckets[b] = entry;
         ++count;
         if (count * 4 > capacity * 3) { // load factor > 0.75
@@ -352,8 +330,8 @@ public:
         }
     }
 
-    bool remove(const std::string& key) {
-        int b = bucketOf(key);
+    bool remove(const string& key) {
+        int b = getBucket(key);
         HashEntry* prev = nullptr;
         HashEntry* e = buckets[b];
         while (e != nullptr) {
@@ -370,7 +348,7 @@ public:
         return false;
     }
 
-    std::string summaryJson() const {
+    string summaryJson() const {
         int used = 0;
         int longest = 0;
         for (int i = 0; i < capacity; ++i) {
@@ -379,7 +357,7 @@ public:
             if (len > 0) ++used;
             if (len > longest) longest = len;
         }
-        std::ostringstream oss;
+        ostringstream oss;
         oss << "{\"capacity\":" << capacity << ",\"size\":" << count
             << ",\"loadFactor\":" << (capacity > 0 ? static_cast<double>(count) / capacity : 0.0)
             << ",\"usedBuckets\":" << used << ",\"longestChain\":" << longest
@@ -387,8 +365,8 @@ public:
         return oss.str();
     }
 
-    std::string bucketsJson() const {
-        std::ostringstream oss;
+    string bucketsJson() const {
+        ostringstream oss;
         oss << "[";
         for (int i = 0; i < capacity; ++i) {
             if (i > 0) oss << ",";
@@ -405,45 +383,43 @@ public:
         return oss.str();
     }
 
-    int probeLength(const std::string& key) const {
+    int chainLength(const string& key) const {
         int steps = 0;
-        for (HashEntry* e = buckets[bucketOf(key)]; e != nullptr; e = e->next) {
+        for (HashEntry* e = buckets[getBucket(key)]; e != nullptr; e = e->next) {
             ++steps;
             if (e->key == key) return steps;
         }
         return steps;
     }
 
-    int bucketIndex(const std::string& key) const { return bucketOf(key); }
+    int bucketIndex(const string& key) const { return getBucket(key); }
 };
 
-// ============================================================================
-// 1. Singly Linked List (SLL) — Master Song Library
-// ============================================================================
+// ===== Singly linked list: main song library =====
 
-class MasterLibrarySLL {
+class LibrarySLL {
 private:
     SNode* head;
     SNode* tail;
     int count;
-    SongHashIndex index;
+    SongHashTable index;
     long lastComparisons;
 
     long comparisons;
-    std::string sortField;
+    string sortField;
     bool sortAsc;
 
-    bool takeLeft(const SNode* a, const SNode* b) {
+    bool comesFirst(const SNode* a, const SNode* b) {
         ++comparisons;
         int c = compareSongs(a->data, b->data, sortField);
-        return sortAsc ? c <= 0 : c >= 0; // "<=" keeps the sort stable
+        return sortAsc ? c <= 0 : c >= 0; // "<=" keeps equal songs in the same order
     }
 
     SNode* merge(SNode* a, SNode* b) {
         SNode* result = nullptr;
         SNode** tailRef = &result;
         while (a != nullptr && b != nullptr) {
-            if (takeLeft(a, b)) {
+            if (comesFirst(a, b)) {
                 *tailRef = a;
                 a = a->next;
             } else {
@@ -456,7 +432,7 @@ private:
         return result;
     }
 
-    // Split with slow/fast pointers, sort halves, merge
+    // find the middle (slow/fast pointer), sort both halves, then join them
     SNode* mergeSort(SNode* list) {
         if (list == nullptr || list->next == nullptr) return list;
         SNode* slow = list;
@@ -471,11 +447,11 @@ private:
     }
 
 public:
-    MasterLibrarySLL() : head(nullptr), tail(nullptr), count(0), lastComparisons(0),
+    LibrarySLL() : head(nullptr), tail(nullptr), count(0), lastComparisons(0),
                          comparisons(0), sortField("title"), sortAsc(true) {}
-    ~MasterLibrarySLL() { clear(); }
-    MasterLibrarySLL(const MasterLibrarySLL&) = delete;
-    MasterLibrarySLL& operator=(const MasterLibrarySLL&) = delete;
+    ~LibrarySLL() { clear(); }
+    LibrarySLL(const LibrarySLL&) = delete;
+    LibrarySLL& operator=(const LibrarySLL&) = delete;
 
     void clear() {
         SNode* curr = head;
@@ -492,22 +468,22 @@ public:
     int size() const { return count; }
     bool isEmpty() const { return head == nullptr; }
     SNode* first() const { return head; }
-    const SongHashIndex& hashIndex() const { return index; }
+    const SongHashTable& hashIndex() const { return index; }
 
-    // O(1) average via hash table
-    const Song* findById(const std::string& id) const {
+    // uses the hash table, so O(1) on average
+    const Song* findById(const string& id) const {
         SNode* node = index.get(id);
         return node ? &node->data : nullptr;
     }
-    SNode* findNode(const std::string& id) { return index.get(id); }
+    SNode* findNode(const string& id) { return index.get(id); }
 
-    // O(1): duplicate check via hash, append via tail pointer
-    bool addTrack(const Song& s, std::string& errMsg) {
+    // check duplicate with the hash table, then add after tail
+    bool addTrack(const Song& s, string& errMsg) {
         return insertAt(s, -1, errMsg);
     }
 
     // pos < 0 or pos >= count appends at tail
-    bool insertAt(const Song& s, int pos, std::string& errMsg) {
+    bool insertAt(const Song& s, int pos, string& errMsg) {
         if (s.id.empty() || s.title.empty()) {
             errMsg = "Song ID and Title are required.";
             return false;
@@ -537,9 +513,9 @@ public:
         return true;
     }
 
-    bool updateTrack(const std::string& id, const std::string& title,
-                     const std::string& artist, const std::string& album,
-                     const std::string& duration, Song& updatedOut, std::string& errMsg) {
+    bool updateTrack(const string& id, const string& title,
+                     const string& artist, const string& album,
+                     const string& duration, Song& updatedOut, string& errMsg) {
         if (title.empty()) {
             errMsg = "Title cannot be empty.";
             return false;
@@ -557,8 +533,8 @@ public:
         return true;
     }
 
-    // O(N): an SLL needs the predecessor to unlink
-    bool deleteTrack(const std::string& id, Song& removedOut, int& posOut, std::string& errMsg) {
+    // O(N) because we need the node before it
+    bool deleteTrack(const string& id, Song& removedOut, int& posOut, string& errMsg) {
         if (isEmpty()) {
             errMsg = "Cannot delete: Master Library (SLL) is empty.";
             return false;
@@ -586,7 +562,7 @@ public:
         return true;
     }
 
-    long sortBy(const std::string& field, bool ascending) {
+    long sortBy(const string& field, bool ascending) {
         comparisons = 0;
         sortField = field;
         sortAsc = ascending;
@@ -597,8 +573,8 @@ public:
         return comparisons;
     }
 
-    std::string toJsonArray() const {
-        std::ostringstream oss;
+    string toJsonArray() const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         for (SNode* curr = head; curr != nullptr; curr = curr->next) {
@@ -610,15 +586,15 @@ public:
         return oss.str();
     }
 
-    std::string searchToJsonArray(const std::string& query, int& matchCount) const {
-        std::ostringstream oss;
+    string searchToJsonArray(const string& query, int& matchCount) const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         matchCount = 0;
         for (SNode* curr = head; curr != nullptr; curr = curr->next) {
             const Song& s = curr->data;
-            if (containsIgnoreCase(s.id, query) || containsIgnoreCase(s.title, query) ||
-                containsIgnoreCase(s.artist, query) || containsIgnoreCase(s.album, query)) {
+            if (containsText(s.id, query) || containsText(s.title, query) ||
+                containsText(s.artist, query) || containsText(s.album, query)) {
                 if (!first) oss << ",";
                 oss << songToJson(s);
                 first = false;
@@ -630,9 +606,7 @@ public:
     }
 };
 
-// ============================================================================
-// 2. Doubly Linked List (DLL) — a Playlist
-// ============================================================================
+// ===== Doubly linked list: one playlist =====
 
 struct DNode {
     NodeCounter tracker;
@@ -649,7 +623,7 @@ private:
     DNode* current;
     int count;
 
-    DNode* findNode(const std::string& id) const {
+    DNode* findNode(const string& id) const {
         for (DNode* n = head; n != nullptr; n = n->next) {
             if (n->data.id == id) return n;
         }
@@ -664,7 +638,7 @@ private:
         target->prev = target->next = nullptr;
     }
 
-    // Insert an unlinked node so that it ends up at position pos (0-based)
+    // put the node at index pos (starting from 0)
     void linkAt(DNode* node, int pos) {
         if (head == nullptr) {
             head = tail = node;
@@ -706,9 +680,9 @@ public:
     bool isEmpty() const { return head == nullptr; }
     DNode* first() const { return head; }
     const Song* getCurrent() const { return current ? &current->data : nullptr; }
-    bool contains(const std::string& id) const { return findNode(id) != nullptr; }
+    bool contains(const string& id) const { return findNode(id) != nullptr; }
 
-    int indexOf(const std::string& id) const {
+    int indexOf(const string& id) const {
         int i = 0;
         for (DNode* n = head; n != nullptr; n = n->next, ++i) {
             if (n->data.id == id) return i;
@@ -716,9 +690,9 @@ public:
         return -1;
     }
 
-    bool addTrack(const Song& s, std::string& errMsg) { return insertAt(s, -1, errMsg); }
+    bool addTrack(const Song& s, string& errMsg) { return insertAt(s, -1, errMsg); }
 
-    bool insertAt(const Song& s, int pos, std::string& errMsg) {
+    bool insertAt(const Song& s, int pos, string& errMsg) {
         if (contains(s.id)) {
             errMsg = "'" + s.title + "' is already in this playlist (DLL).";
             return false;
@@ -730,7 +704,7 @@ public:
         return true;
     }
 
-    bool removeTrack(const std::string& id, Song& removedOut, int& posOut, std::string& errMsg) {
+    bool removeTrack(const string& id, Song& removedOut, int& posOut, string& errMsg) {
         if (isEmpty()) {
             errMsg = "Cannot remove: playlist (DLL) is empty.";
             return false;
@@ -751,7 +725,7 @@ public:
         return true;
     }
 
-    bool selectTrack(const std::string& id, Song& selectedOut, std::string& errMsg) {
+    bool selectTrack(const string& id, Song& selectedOut, string& errMsg) {
         DNode* node = findNode(id);
         if (node == nullptr) {
             errMsg = isEmpty() ? "Playlist (DLL) is empty." : "Song ID '" + id + "' not found in playlist (DLL).";
@@ -762,7 +736,7 @@ public:
         return true;
     }
 
-    bool nextTrack(Song& nextOut, std::string& errMsg) {
+    bool nextTrack(Song& nextOut, string& errMsg) {
         if (current == nullptr) {
             errMsg = "Playlist (DLL) is empty.";
             return false;
@@ -776,7 +750,7 @@ public:
         return true;
     }
 
-    bool prevTrack(Song& prevOut, std::string& errMsg) {
+    bool prevTrack(Song& prevOut, string& errMsg) {
         if (current == nullptr) {
             errMsg = "Playlist (DLL) is empty.";
             return false;
@@ -790,8 +764,8 @@ public:
         return true;
     }
 
-    // Move a node to a new position by relinking prev/next pointers: O(N)
-    bool moveTrack(const std::string& id, int newPos, std::string& errMsg) {
+    // move a song by changing prev/next pointers
+    bool moveTrack(const string& id, int newPos, string& errMsg) {
         DNode* node = findNode(id);
         if (node == nullptr) {
             errMsg = "Song ID '" + id + "' not found in playlist (DLL).";
@@ -804,10 +778,10 @@ public:
         return true;
     }
 
-    // Fisher-Yates over an array of node pointers, then relink: O(N)
-    void shuffle(XorShift32& rng) {
+    // Fisher-Yates: shuffle node pointers in an array, then link them again
+    void shuffle(RandomGen& rng) {
         if (count < 2) return;
-        DNode** arr = allocArray<DNode*>(count);
+        DNode** arr = newArray<DNode*>(count);
         int i = 0;
         for (DNode* n = head; n != nullptr; n = n->next) arr[i++] = n;
         for (int k = count - 1; k > 0; --k) {
@@ -822,17 +796,17 @@ public:
         }
         head = arr[0];
         tail = arr[count - 1];
-        freeArray(arr);
+        deleteArray(arr);
     }
 
-    void syncMetadata(const Song& updated) {
+    void updateSongInfo(const Song& updated) {
         for (DNode* n = head; n != nullptr; n = n->next) {
             if (n->data.id == updated.id) n->data = updated;
         }
     }
 
-    std::string toJsonArray() const {
-        std::ostringstream oss;
+    string toJsonArray() const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         for (DNode* n = head; n != nullptr; n = n->next) {
@@ -844,8 +818,8 @@ public:
         return oss.str();
     }
 
-    std::string firstIdsJson(int limit) const {
-        std::ostringstream oss;
+    string firstIdsJson(int limit) const {
+        ostringstream oss;
         oss << "[";
         int i = 0;
         for (DNode* n = head; n != nullptr && i < limit; n = n->next, ++i) {
@@ -857,19 +831,17 @@ public:
     }
 };
 
-// ============================================================================
-// 3. List of Lists — Playlist Collection (SLL of named DLLs)
-// ============================================================================
+// ===== List of lists: all the playlists =====
 
 struct PlaylistNode {
     NodeCounter tracker;
-    std::string name;
+    string name;
     PlaylistDLL list;
     PlaylistNode* next;
-    explicit PlaylistNode(const std::string& n) : name(n), next(nullptr) {}
+    explicit PlaylistNode(const string& n) : name(n), next(nullptr) {}
 };
 
-class PlaylistCollection {
+class AllPlaylists {
 private:
     PlaylistNode* head;
     PlaylistNode* tail;
@@ -879,12 +851,12 @@ private:
 public:
     static const char* defaultName() { return "My Playlist"; }
 
-    PlaylistCollection() : head(nullptr), tail(nullptr), active(nullptr), count(0) {
-        ensureDefault();
+    AllPlaylists() : head(nullptr), tail(nullptr), active(nullptr), count(0) {
+        makeDefaultIfEmpty();
     }
-    ~PlaylistCollection() { clearAll(); }
-    PlaylistCollection(const PlaylistCollection&) = delete;
-    PlaylistCollection& operator=(const PlaylistCollection&) = delete;
+    ~AllPlaylists() { clearAll(); }
+    AllPlaylists(const AllPlaylists&) = delete;
+    AllPlaylists& operator=(const AllPlaylists&) = delete;
 
     void clearAll() {
         PlaylistNode* curr = head;
@@ -897,9 +869,9 @@ public:
         count = 0;
     }
 
-    void ensureDefault() {
+    void makeDefaultIfEmpty() {
         if (head == nullptr) {
-            std::string err;
+            string err;
             create(defaultName(), err);
         }
         if (active == nullptr) active = head;
@@ -909,18 +881,18 @@ public:
     PlaylistNode* first() const { return head; }
     PlaylistDLL& activeList() { return active->list; }
     const PlaylistDLL& activeList() const { return active->list; }
-    const std::string& activeName() const { return active->name; }
+    const string& activeName() const { return active->name; }
 
-    PlaylistNode* find(const std::string& name) const {
-        std::string key = toLowerStr(trimStr(name));
+    PlaylistNode* find(const string& name) const {
+        string key = toLower(trim(name));
         for (PlaylistNode* p = head; p != nullptr; p = p->next) {
-            if (toLowerStr(p->name) == key) return p;
+            if (toLower(p->name) == key) return p;
         }
         return nullptr;
     }
 
-    PlaylistNode* create(const std::string& rawName, std::string& errMsg) {
-        std::string name = trimStr(rawName);
+    PlaylistNode* create(const string& rawName, string& errMsg) {
+        string name = trim(rawName);
         if (name.empty()) {
             errMsg = "Playlist name cannot be empty.";
             return nullptr;
@@ -940,7 +912,7 @@ public:
         return node;
     }
 
-    bool switchTo(const std::string& name, std::string& errMsg) {
+    bool switchTo(const string& name, string& errMsg) {
         PlaylistNode* p = find(name);
         if (p == nullptr) {
             errMsg = "Playlist '" + name + "' not found.";
@@ -950,9 +922,9 @@ public:
         return true;
     }
 
-    bool rename(const std::string& oldName, const std::string& newName, std::string& errMsg) {
+    bool rename(const string& oldName, const string& newName, string& errMsg) {
         PlaylistNode* p = find(oldName);
-        std::string nn = trimStr(newName);
+        string nn = trim(newName);
         if (p == nullptr) {
             errMsg = "Playlist '" + oldName + "' not found.";
             return false;
@@ -970,15 +942,15 @@ public:
         return true;
     }
 
-    bool remove(const std::string& name, std::string& errMsg) {
+    bool remove(const string& name, string& errMsg) {
         if (count <= 1) {
             errMsg = "You need at least one playlist.";
             return false;
         }
         PlaylistNode* prev = nullptr;
         PlaylistNode* curr = head;
-        std::string key = toLowerStr(trimStr(name));
-        while (curr != nullptr && toLowerStr(curr->name) != key) {
+        string key = toLower(trim(name));
+        while (curr != nullptr && toLower(curr->name) != key) {
             prev = curr;
             curr = curr->next;
         }
@@ -996,25 +968,25 @@ public:
     }
 
     void syncAll(const Song& updated) {
-        for (PlaylistNode* p = head; p != nullptr; p = p->next) p->list.syncMetadata(updated);
+        for (PlaylistNode* p = head; p != nullptr; p = p->next) p->list.updateSongInfo(updated);
     }
 
-    // Removes the song from every playlist; returns "name\n" lines of playlists it was in
-    std::string removeFromAll(const std::string& id) {
-        std::string memberships;
+    // remove song from all playlists and remember which ones it was in (for undo)
+    string removeFromAll(const string& id) {
+        string memberships;
         for (PlaylistNode* p = head; p != nullptr; p = p->next) {
             Song ignored;
             int pos = 0;
-            std::string err;
+            string err;
             if (p->list.removeTrack(id, ignored, pos, err)) {
-                memberships += p->name + "\t" + intToStr(pos) + "\n";
+                memberships += p->name + "\t" + numToStr(pos) + "\n";
             }
         }
         return memberships;
     }
 
-    std::string toJson() const {
-        std::ostringstream oss;
+    string toJson() const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         for (PlaylistNode* p = head; p != nullptr; p = p->next) {
@@ -1030,9 +1002,7 @@ public:
     }
 };
 
-// ============================================================================
-// 4. Circular Linked List (CLL) — Repeat-All Loop Mode
-// ============================================================================
+// ===== Circular linked list: repeat loop =====
 
 struct CNode {
     NodeCounter tracker;
@@ -1056,7 +1026,7 @@ public:
 
     void clear() {
         if (head == nullptr) return;
-        tail->next = nullptr; // break the cycle before a linear delete
+        tail->next = nullptr; // break the circle first so the loop below ends
         CNode* curr = head;
         while (curr != nullptr) {
             CNode* nxt = curr->next;
@@ -1072,7 +1042,7 @@ public:
     CNode* first() const { return head; }
     const Song* getCurrent() const { return current ? &current->data : nullptr; }
 
-    bool contains(const std::string& id) const {
+    bool contains(const string& id) const {
         if (head == nullptr) return false;
         CNode* curr = head;
         do {
@@ -1082,7 +1052,7 @@ public:
         return false;
     }
 
-    bool addTrack(const Song& s, std::string& errMsg) {
+    bool addTrack(const Song& s, string& errMsg) {
         if (contains(s.id)) {
             errMsg = "'" + s.title + "' is already in the Repeat Loop (CLL).";
             return false;
@@ -1100,7 +1070,7 @@ public:
         return true;
     }
 
-    bool removeTrack(const std::string& id, Song& removedOut, std::string& errMsg) {
+    bool removeTrack(const string& id, Song& removedOut, string& errMsg) {
         if (isEmpty()) {
             errMsg = "Cannot remove: Repeat Loop (CLL) is empty.";
             return false;
@@ -1141,7 +1111,7 @@ public:
         return true;
     }
 
-    bool selectTrack(const std::string& id, Song& selectedOut, std::string& errMsg) {
+    bool selectTrack(const string& id, Song& selectedOut, string& errMsg) {
         if (isEmpty()) {
             errMsg = "Repeat Loop (CLL) is empty.";
             return false;
@@ -1159,18 +1129,18 @@ public:
         return false;
     }
 
-    bool nextLoop(Song& nextOut, bool& wrappedOut, std::string& errMsg) {
+    bool nextLoop(Song& nextOut, bool& wrappedOut, string& errMsg) {
         if (current == nullptr) {
             errMsg = "Repeat Loop (CLL) is empty.";
             return false;
         }
         wrappedOut = (current == tail);
-        current = current->next; // tail -> head wraps seamlessly
+        current = current->next; // after tail we come back to head
         nextOut = current->data;
         return true;
     }
 
-    void syncMetadata(const Song& updated) {
+    void updateSongInfo(const Song& updated) {
         if (head == nullptr) return;
         CNode* curr = head;
         do {
@@ -1179,8 +1149,8 @@ public:
         } while (curr != head);
     }
 
-    std::string toJsonArray() const {
-        std::ostringstream oss;
+    string toJsonArray() const {
+        ostringstream oss;
         oss << "[";
         if (head != nullptr) {
             CNode* curr = head;
@@ -1197,9 +1167,7 @@ public:
     }
 };
 
-// ============================================================================
-// 5. Linked Queue (FIFO) — "Up Next" Play Queue
-// ============================================================================
+// ===== Queue (FIFO): Up Next =====
 
 struct QNode {
     NodeCounter tracker;
@@ -1245,7 +1213,7 @@ public:
         ++count;
     }
 
-    bool dequeue(Song& out, std::string& errMsg) {
+    bool dequeue(Song& out, string& errMsg) {
         if (isEmpty()) {
             errMsg = "Cannot dequeue: Up Next Queue (FIFO) is empty.";
             return false;
@@ -1259,8 +1227,8 @@ public:
         return true;
     }
 
-    // Remove the node at a 0-based position: O(N)
-    bool removeAt(int pos, Song& removedOut, std::string& errMsg) {
+    // remove the node at index pos
+    bool removeAt(int pos, Song& removedOut, string& errMsg) {
         if (pos < 0 || pos >= count) {
             errMsg = "Queue position out of range.";
             return false;
@@ -1280,7 +1248,7 @@ public:
         return true;
     }
 
-    void removeById(const std::string& id) {
+    void removeById(const string& id) {
         QNode* prev = nullptr;
         QNode* curr = front;
         while (curr != nullptr) {
@@ -1299,14 +1267,14 @@ public:
         }
     }
 
-    void syncMetadata(const Song& updated) {
+    void updateSongInfo(const Song& updated) {
         for (QNode* n = front; n != nullptr; n = n->next) {
             if (n->data.id == updated.id) n->data = updated;
         }
     }
 
-    std::string toJsonArray() const {
-        std::ostringstream oss;
+    string toJsonArray() const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         for (QNode* n = front; n != nullptr; n = n->next) {
@@ -1319,15 +1287,13 @@ public:
     }
 };
 
-// ============================================================================
-// 6. Linked Stack (LIFO) — Recently Played, Undo & Redo
-// ============================================================================
+// ===== Stack (LIFO): recently played, undo, redo =====
 
 struct UndoAction {
-    std::string actionType; // "PLAY", "DELETE_LIB", "REMOVE_PL", "REMOVE_CLL"
+    string actionType; // "PLAY", "DELETE_LIB", "REMOVE_PL", "REMOVE_CLL"
     Song song;
-    std::string context;    // playlist name / memberships needed to restore
-    int position;           // original position in the list
+    string context;    // playlist name / memberships needed to restore
+    int position;      // where it was in the list
     UndoAction() : position(-1) {}
 };
 
@@ -1362,7 +1328,7 @@ public:
 
     int size() const { return count; }
     bool isEmpty() const { return top == nullptr; }
-    StNode* peekNode() const { return top; }
+    StNode* topNode() const { return top; }
 
     void push(const UndoAction& act) {
         StNode* node = new StNode(act);
@@ -1371,14 +1337,14 @@ public:
         ++count;
     }
 
-    void push(const std::string& actionType, const Song& s) {
+    void push(const string& actionType, const Song& s) {
         UndoAction act;
         act.actionType = actionType;
         act.song = s;
         push(act);
     }
 
-    bool pop(UndoAction& out, std::string& errMsg, const std::string& stackName) {
+    bool pop(UndoAction& out, string& errMsg, const string& stackName) {
         if (isEmpty()) {
             errMsg = stackName + " (LIFO Stack) is empty.";
             return false;
@@ -1391,14 +1357,14 @@ public:
         return true;
     }
 
-    void syncMetadata(const Song& updated) {
+    void updateSongInfo(const Song& updated) {
         for (StNode* n = top; n != nullptr; n = n->next) {
             if (n->entry.song.id == updated.id) n->entry.song = updated;
         }
     }
 
-    std::string songsToJsonArray() const {
-        std::ostringstream oss;
+    string songsToJsonArray() const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         for (StNode* n = top; n != nullptr; n = n->next) {
@@ -1410,8 +1376,8 @@ public:
         return oss.str();
     }
 
-    std::string actionsToJsonArray() const {
-        std::ostringstream oss;
+    string actionsToJsonArray() const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         for (StNode* n = top; n != nullptr; n = n->next) {
@@ -1425,9 +1391,7 @@ public:
     }
 };
 
-// ============================================================================
-// 8. Binary Search Tree — group the library by Artist or Album
-// ============================================================================
+// ===== BST: group songs by artist or album =====
 
 struct GroupSong {
     NodeCounter tracker;
@@ -1438,14 +1402,14 @@ struct GroupSong {
 
 struct BSTNode {
     NodeCounter tracker;
-    std::string key;    // lowercase, used for ordering
-    std::string label;  // display text
+    string key;    // lowercase, used for ordering
+    string label;  // display text
     GroupSong* head;
     GroupSong* tail;
     int count;
     BSTNode* left;
     BSTNode* right;
-    BSTNode(const std::string& k, const std::string& l)
+    BSTNode(const string& k, const string& l)
         : key(k), label(l), head(nullptr), tail(nullptr), count(0), left(nullptr), right(nullptr) {}
 };
 
@@ -1475,7 +1439,7 @@ private:
         return 1 + (l > r ? l : r);
     }
 
-    static void inorder(const BSTNode* n, std::ostringstream& oss, bool& first) {
+    static void inorder(const BSTNode* n, ostringstream& oss, bool& first) {
         if (n == nullptr) return;
         inorder(n->left, oss, first);
         if (!first) oss << ",";
@@ -1491,7 +1455,7 @@ private:
         inorder(n->right, oss, first);
     }
 
-    static void treeJson(const BSTNode* n, std::ostringstream& oss, int depth) {
+    static void treeJson(const BSTNode* n, ostringstream& oss, int depth) {
         if (n == nullptr || depth > 12) {
             oss << "null";
             return;
@@ -1509,10 +1473,10 @@ public:
     GroupBST(const GroupBST&) = delete;
     GroupBST& operator=(const GroupBST&) = delete;
 
-    // Iterative insert: O(h)
-    void insert(const std::string& rawLabel, const Song& s) {
-        std::string label = rawLabel.empty() ? "Unknown" : rawLabel;
-        std::string key = toLowerStr(label);
+    // insert using a loop (no recursion), O(height)
+    void insert(const string& rawLabel, const Song& s) {
+        string label = rawLabel.empty() ? "Unknown" : rawLabel;
+        string key = toLower(label);
         BSTNode** link = &root;
         while (*link != nullptr) {
             ++comparisons;
@@ -1537,8 +1501,8 @@ public:
     int height() const { return heightOf(root); }
     long comparisonCount() const { return comparisons; }
 
-    std::string groupsJson() const {
-        std::ostringstream oss;
+    string groupsJson() const {
+        ostringstream oss;
         oss << "[";
         bool first = true;
         inorder(root, oss, first);
@@ -1546,16 +1510,14 @@ public:
         return oss.str();
     }
 
-    std::string treeJsonStr() const {
-        std::ostringstream oss;
+    string treeJsonStr() const {
+        ostringstream oss;
         treeJson(root, oss, 0);
         return oss.str();
     }
 };
 
-// ============================================================================
-// 9. Binary Max-Heap (array based) — Most Played songs
-// ============================================================================
+// ===== Max-heap: most played songs =====
 
 struct HeapItem {
     int plays;
@@ -1572,7 +1534,7 @@ private:
         return compareStr(a.song->title, b.song->title) < 0; // tie: alphabetical first
     }
 
-    void siftDown(int i) {
+    void moveDown(int i) {
         while (true) {
             int largest = i;
             int l = 2 * i + 1;
@@ -1588,8 +1550,8 @@ private:
     }
 
 public:
-    explicit MaxHeap(int capacity) : arr(allocArray<HeapItem>(capacity)), count(0) {}
-    ~MaxHeap() { freeArray(arr); }
+    explicit MaxHeap(int capacity) : arr(newArray<HeapItem>(capacity)), count(0) {}
+    ~MaxHeap() { deleteArray(arr); }
     MaxHeap(const MaxHeap&) = delete;
     MaxHeap& operator=(const MaxHeap&) = delete;
 
@@ -1599,24 +1561,24 @@ public:
         ++count;
     }
 
-    // Bottom-up heapify: O(N)
+    // build the heap from the bottom up, O(N)
     void heapify() {
-        for (int i = count / 2 - 1; i >= 0; --i) siftDown(i);
+        for (int i = count / 2 - 1; i >= 0; --i) moveDown(i);
     }
 
-    bool extractMax(HeapItem& out) {
+    bool removeMax(HeapItem& out) {
         if (count == 0) return false;
         out = arr[0];
         arr[0] = arr[count - 1];
         --count;
-        siftDown(0);
+        moveDown(0);
         return true;
     }
 
     int size() const { return count; }
 
-    std::string arrayJson() const {
-        std::ostringstream oss;
+    string arrayJson() const {
+        ostringstream oss;
         oss << "[";
         for (int i = 0; i < count; ++i) {
             if (i > 0) oss << ",";
@@ -1628,12 +1590,10 @@ public:
     }
 };
 
-// ============================================================================
-// Persistence helpers (tab-separated, escaped text format)
-// ============================================================================
+// ===== Saving / loading helpers =====
 
-static std::string escapeField(const std::string& s) {
-    std::string out;
+static string escapeField(const string& s) {
+    string out;
     for (size_t i = 0; i < s.size(); ++i) {
         char c = s[i];
         if (c == '\\') out += "\\\\";
@@ -1645,10 +1605,10 @@ static std::string escapeField(const std::string& s) {
     return out;
 }
 
-// Splits a tab-separated line into at most maxParts unescaped fields
-static int splitFields(const std::string& line, std::string parts[], int maxParts) {
+// split one saved line on tabs
+static int splitFields(const string& line, string parts[], int maxParts) {
     int idx = 0;
-    std::string cur;
+    string cur;
     for (size_t i = 0; i < line.size(); ++i) {
         char c = line[i];
         if (c == '\\' && i + 1 < line.size()) {
@@ -1668,12 +1628,12 @@ static int splitFields(const std::string& line, std::string parts[], int maxPart
     return idx;
 }
 
-static int splitPipe(const std::string& line, std::string parts[], int maxParts) {
+static int splitPipe(const string& line, string parts[], int maxParts) {
     int idx = 0;
     size_t start = 0;
     while (idx < maxParts - 1) {
         size_t pos = line.find('|', start);
-        if (pos == std::string::npos) break;
+        if (pos == string::npos) break;
         parts[idx++] = line.substr(start, pos - start);
         start = pos + 1;
     }
@@ -1681,36 +1641,34 @@ static int splitPipe(const std::string& line, std::string parts[], int maxParts)
     return idx;
 }
 
-// ============================================================================
-// Command Dispatcher & JSON State Builder
-// ============================================================================
+// ===== Engine: runs the commands and builds the JSON reply =====
 
-class HyperNodeEngine {
+class MusicEngine {
 private:
-    MasterLibrarySLL library;
-    PlaylistCollection playlists;
+    LibrarySLL library;
+    AllPlaylists playlists;
     RepeatLoopCLL loopList;
     UpNextQueue playQueue;
     LinkedStack historyStack;
     LinkedStack undoStack;
     LinkedStack redoStack;
-    XorShift32 rng;
+    RandomGen rng;
 
     PlaylistDLL& pl() { return playlists.activeList(); }
 
-    std::string memJson() const {
-        std::ostringstream oss;
-        oss << "{\"liveNodes\":" << g_liveNodes << ",\"totalAllocs\":" << g_totalAllocs
-            << ",\"liveArrays\":" << g_liveArrays << "}";
+    string memoryJson() const {
+        ostringstream oss;
+        oss << "{\"liveNodes\":" << liveNodes << ",\"totalAllocs\":" << totalAllocs
+            << ",\"liveArrays\":" << liveArrays << "}";
         return oss.str();
     }
 
-    std::string buildResponse(bool ok, const std::string& message,
-                              const std::string& dsName, const std::string& opDesc,
-                              const std::string& complexity,
-                              const std::string& extraFieldsJson = "") const {
+    string buildResponse(bool ok, const string& message,
+                              const string& dsName, const string& opDesc,
+                              const string& complexity,
+                              const string& extraFieldsJson = "") const {
         const PlaylistDLL& active = playlists.activeList();
-        std::ostringstream oss;
+        ostringstream oss;
         oss << "{\"ok\":" << (ok ? "true" : "false") << ","
             << "\"message\":\"" << escapeJson(message) << "\","
             << "\"dsaTrace\":{"
@@ -1740,17 +1698,17 @@ private:
             << "\"undoStack\":" << undoStack.actionsToJsonArray() << ","
             << "\"redoStack\":" << redoStack.actionsToJsonArray() << ","
             << "\"hashInfo\":" << library.hashIndex().summaryJson() << ","
-            << "\"mem\":" << memJson();
+            << "\"mem\":" << memoryJson();
         if (!extraFieldsJson.empty()) oss << "," << extraFieldsJson;
         oss << "}";
         return oss.str();
     }
 
-    std::string quickResponse(bool ok, const std::string& message) const {
-        return std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"message\":\"" + escapeJson(message) + "\"}";
+    string simpleReply(bool ok, const string& message) const {
+        return string("{\"ok\":") + (ok ? "true" : "false") + ",\"message\":\"" + escapeJson(message) + "\"}";
     }
 
-    // Count a play on the library node and push to the Recently Played stack
+    // plays++ and push the song on the recently played stack
     Song recordPlay(const Song& s) {
         Song played = s;
         SNode* node = library.findNode(s.id);
@@ -1762,22 +1720,22 @@ private:
         return played;
     }
 
-    std::string playResponse(const Song& played, const std::string& msg, const std::string& ds,
-                             const std::string& op, const std::string& cx, const std::string& more = "") const {
-        std::ostringstream extra;
+    string playResponse(const Song& played, const string& msg, const string& ds,
+                             const string& op, const string& cx, const string& more = "") const {
+        ostringstream extra;
         extra << "\"activeTrack\":" << songToJson(played);
         if (!more.empty()) extra << "," << more;
         return buildResponse(true, msg, ds, op, cx, extra.str());
     }
 
-    // --- Shared mutations (used by commands, Undo and Redo) ---
+    // these are used by the normal commands and also by undo/redo
 
-    bool doDeleteLib(const std::string& id, Song& removed, std::string& err) {
+    bool deleteFromLibrary(const string& id, Song& removed, string& err) {
         int pos = 0;
         if (!library.deleteTrack(id, removed, pos, err)) return false;
-        std::string memberships = playlists.removeFromAll(id);
+        string memberships = playlists.removeFromAll(id);
         Song ignored;
-        std::string ignoredErr;
+        string ignoredErr;
         if (loopList.removeTrack(id, ignored, ignoredErr)) memberships += "#CLL\n";
         playQueue.removeById(id);
         UndoAction act;
@@ -1789,7 +1747,7 @@ private:
         return true;
     }
 
-    bool doRemovePl(const std::string& id, Song& removed, std::string& err) {
+    bool removeFromPlaylist(const string& id, Song& removed, string& err) {
         int pos = 0;
         if (!pl().removeTrack(id, removed, pos, err)) return false;
         UndoAction act;
@@ -1801,7 +1759,7 @@ private:
         return true;
     }
 
-    bool doRemoveCll(const std::string& id, Song& removed, std::string& err) {
+    bool removeFromLoop(const string& id, Song& removed, string& err) {
         if (!loopList.removeTrack(id, removed, err)) return false;
         UndoAction act;
         act.actionType = "REMOVE_CLL";
@@ -1810,31 +1768,31 @@ private:
         return true;
     }
 
-    bool restore(const UndoAction& act, std::string& err) {
+    bool restore(const UndoAction& act, string& err) {
         if (act.actionType == "DELETE_LIB") {
             if (!library.insertAt(act.song, act.position, err)) return false;
-            // Put the song back into every playlist / loop it belonged to
-            std::istringstream lines(act.context);
-            std::string line;
-            while (std::getline(lines, line)) {
+            // put it back in the playlists and loop it was in
+            istringstream lines(act.context);
+            string line;
+            while (getline(lines, line)) {
                 if (line == "#CLL") {
-                    std::string e;
+                    string e;
                     loopList.addTrack(act.song, e);
                     continue;
                 }
                 size_t tab = line.rfind('\t');
-                std::string name = tab == std::string::npos ? line : line.substr(0, tab);
-                int pos = tab == std::string::npos ? -1 : parseIntSafe(line.substr(tab + 1), -1);
+                string name = tab == string::npos ? line : line.substr(0, tab);
+                int pos = tab == string::npos ? -1 : toInt(line.substr(tab + 1), -1);
                 PlaylistNode* p = playlists.find(name);
                 if (p != nullptr) {
-                    std::string e;
+                    string e;
                     p->list.insertAt(act.song, pos, e);
                 }
             }
             return true;
         }
         if (library.findById(act.song.id) == nullptr) {
-            std::string e;
+            string e;
             library.addTrack(act.song, e);
         }
         if (act.actionType == "REMOVE_PL") {
@@ -1852,7 +1810,7 @@ private:
     void resetAll() {
         library.clear();
         playlists.clearAll();
-        playlists.ensureDefault();
+        playlists.makeDefaultIfEmpty();
         loopList.clear();
         playQueue.clear();
         historyStack.clear();
@@ -1860,11 +1818,11 @@ private:
         redoStack.clear();
     }
 
-    // --- Persistence ---
+    // save / load
 
-    bool saveTo(const std::string& path, std::string& err, int& linesOut) {
-        std::string tmp = path + ".tmp";
-        std::ofstream out(tmp.c_str(), std::ios::out | std::ios::trunc | std::ios::binary);
+    bool saveTo(const string& path, string& err, int& linesOut) {
+        string tmp = path + ".tmp";
+        ofstream out(tmp.c_str(), ios::out | ios::trunc | ios::binary);
         if (!out) {
             err = "Cannot open '" + tmp + "' for writing.";
             return false;
@@ -1902,25 +1860,25 @@ private:
             out << "QUEUE\t" << escapeField(q->data.id) << "\n";
             ++lines;
         }
-        // History is written bottom-up so pushing on load rebuilds the same stack
+        // write history from the bottom so loading gives the same order
         int hc = historyStack.size();
         if (hc > 0) {
-            const Song** arr = allocArray<const Song*>(hc);
+            const Song** arr = newArray<const Song*>(hc);
             int i = 0;
-            for (StNode* s = historyStack.peekNode(); s != nullptr; s = s->next) arr[i++] = &s->entry.song;
+            for (StNode* s = historyStack.topNode(); s != nullptr; s = s->next) arr[i++] = &s->entry.song;
             for (int k = hc - 1; k >= 0; --k) {
                 out << "HIST\t" << escapeField(arr[k]->id) << "\n";
                 ++lines;
             }
-            freeArray(arr);
+            deleteArray(arr);
         }
         out.close();
         if (!out) {
             err = "Failed while writing '" + tmp + "'.";
             return false;
         }
-        std::remove(path.c_str());
-        if (std::rename(tmp.c_str(), path.c_str()) != 0) {
+        remove(path.c_str());
+        if (rename(tmp.c_str(), path.c_str()) != 0) {
             err = "Could not move saved file into place.";
             return false;
         }
@@ -1928,39 +1886,39 @@ private:
         return true;
     }
 
-    bool loadFrom(const std::string& path, std::string& err, int& songsOut) {
-        std::ifstream in(path.c_str(), std::ios::in | std::ios::binary);
+    bool loadFrom(const string& path, string& err, int& songsOut) {
+        ifstream in(path.c_str(), ios::in | ios::binary);
         if (!in) {
             err = "No saved library at '" + path + "'.";
             return false;
         }
-        std::string line;
-        if (!std::getline(in, line) || trimStr(line) != "HYPERNODE_V1") {
+        string line;
+        if (!getline(in, line) || trim(line) != "HYPERNODE_V1") {
             err = "Not a HyperNode library file.";
             return false;
         }
         resetAll();
         playlists.clearAll();
-        std::string activeName;
+        string activeName;
         PlaylistNode* currentPl = nullptr;
-        std::string plCurrentId;
-        std::string loopCurrentId;
+        string plCurrentId;
+        string loopCurrentId;
         const int MAXF = 9;
-        std::string f[MAXF];
+        string f[MAXF];
         songsOut = 0;
 
-        while (std::getline(in, line)) {
+        while (getline(in, line)) {
             if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
             if (line.empty()) continue;
             for (int i = 0; i < MAXF; ++i) f[i].clear();
             int n = splitFields(line, f, MAXF);
-            const std::string& tag = f[0];
-            std::string e;
+            const string& tag = f[0];
+            string e;
             if (tag == "LIB" && n >= 7) {
                 Song s;
                 s.id = f[1]; s.title = f[2]; s.artist = f[3]; s.album = f[4];
                 s.duration = f[5]; s.filePath = f[6];
-                s.plays = n >= 8 ? parseIntSafe(f[7], 0) : 0;
+                s.plays = n >= 8 ? toInt(f[7], 0) : 0;
                 if (library.addTrack(s, e)) ++songsOut;
             } else if (tag == "PLAYLIST" && n >= 2) {
                 currentPl = playlists.find(f[1]);
@@ -1989,39 +1947,37 @@ private:
                 if (s != nullptr) historyStack.push("PLAY", *s);
             }
         }
-        playlists.ensureDefault();
+        playlists.makeDefaultIfEmpty();
         if (!activeName.empty()) {
-            std::string e;
+            string e;
             playlists.switchTo(activeName, e);
         }
         return true;
     }
 
-    static std::string arg(const std::string parts[], int n, int i) {
-        return (n > i) ? trimStr(parts[i]) : "";
+    static string arg(const string parts[], int n, int i) {
+        return (n > i) ? trim(parts[i]) : "";
     }
 
 public:
-    std::string execute(const std::string& rawLine) {
-        std::string line = rawLine;
+    string runCommand(const string& rawLine) {
+        string line = rawLine;
         if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
-        if (trimStr(line).empty()) {
+        if (trim(line).empty()) {
             return buildResponse(true, "State synchronized.", "System", "GET_STATE", "O(1)");
         }
 
         const int MAX_PARTS = 10;
-        std::string parts[MAX_PARTS];
+        string parts[MAX_PARTS];
         int n = splitPipe(line, parts, MAX_PARTS);
-        std::string cmd = trimStr(parts[0]);
-        std::string err;
+        string cmd = trim(parts[0]);
+        string err;
 
         if (cmd == "GET_STATE" || cmd == "MEM_STATS") {
             return buildResponse(true, "State synchronized.", "All Structures", "Snapshot traversal", "O(N)");
         }
 
-        // ------------------------------------------------------------------
-        // Master Song Library (SLL + Hash index)
-        // ------------------------------------------------------------------
+        // --- library commands (SLL + hash table) ---
         if (cmd == "ADD_LIB" || cmd == "ADD_LIB_Q") {
             Song s;
             s.id = arg(parts, n, 1);
@@ -2032,7 +1988,7 @@ public:
             s.filePath = arg(parts, n, 6);
             bool ok = library.addTrack(s, err);
             if (cmd == "ADD_LIB_Q") {
-                return quickResponse(ok, ok ? "Added '" + s.title + "'." : err);
+                return simpleReply(ok, ok ? "Added '" + s.title + "'." : err);
             }
             if (!ok) {
                 return buildResponse(false, err, "Hash Table + SLL", "index.get(id) != NULL -> reject", "O(1) avg");
@@ -2048,18 +2004,18 @@ public:
                 return buildResponse(false, err, "Hash Table + SLL", "index.get(id) == NULL", "O(1) avg");
             }
             playlists.syncAll(updated);
-            loopList.syncMetadata(updated);
-            playQueue.syncMetadata(updated);
-            historyStack.syncMetadata(updated);
-            undoStack.syncMetadata(updated);
-            redoStack.syncMetadata(updated);
+            loopList.updateSongInfo(updated);
+            playQueue.updateSongInfo(updated);
+            historyStack.updateSongInfo(updated);
+            undoStack.updateSongInfo(updated);
+            redoStack.updateSongInfo(updated);
             return buildResponse(true, "Updated '" + updated.title + "' across all structures.",
                                  "Hash Table + SLL", "node = index.get(id); node->data = ...; sync copies", "O(1) lookup + O(N) sync");
         }
 
         if (cmd == "DEL_LIB") {
             Song removed;
-            if (!doDeleteLib(arg(parts, n, 1), removed, err)) {
+            if (!deleteFromLibrary(arg(parts, n, 1), removed, err)) {
                 return buildResponse(false, err, "Singly Linked List (SLL)", "deleteTrack() failed", "O(N)");
             }
             redoStack.clear();
@@ -2069,19 +2025,19 @@ public:
 
         if (cmd == "SEARCH_LIB") {
             int matches = 0;
-            std::string resultsJson = library.searchToJsonArray(arg(parts, n, 1), matches);
-            return buildResponse(true, "Found " + intToStr(matches) + " matching track(s).",
+            string resultsJson = library.searchToJsonArray(arg(parts, n, 1), matches);
+            return buildResponse(true, "Found " + numToStr(matches) + " matching track(s).",
                                  "Singly Linked List (SLL)", "Linear search traversal", "O(N)",
                                  "\"searchResults\":" + resultsJson);
         }
 
         if (cmd == "FIND_ID") {
-            std::string id = arg(parts, n, 1);
+            string id = arg(parts, n, 1);
             const Song* s = library.findById(id);
-            const SongHashIndex& h = library.hashIndex();
-            std::ostringstream extra;
+            const SongHashTable& h = library.hashIndex();
+            ostringstream extra;
             extra << "\"hashLookup\":{\"id\":\"" << escapeJson(id) << "\",\"bucket\":" << h.bucketIndex(id)
-                  << ",\"probes\":" << h.probeLength(id) << ",\"found\":" << (s ? songToJson(*s) : "null") << "}";
+                  << ",\"probes\":" << h.chainLength(id) << ",\"found\":" << (s ? songToJson(*s) : "null") << "}";
             return buildResponse(s != nullptr, s ? "Found '" + s->title + "' via hash index." : "ID not in hash index.",
                                  "Hash Table (chaining)", "bucket = djb2(id) % capacity; walk chain", "O(1) avg", extra.str());
         }
@@ -2092,63 +2048,61 @@ public:
         }
 
         if (cmd == "SORT_LIB") {
-            std::string field = toLowerStr(arg(parts, n, 1));
+            string field = toLower(arg(parts, n, 1));
             if (field != "title" && field != "artist" && field != "album" && field != "duration" &&
                 field != "plays" && field != "id") {
                 field = "title";
             }
-            bool asc = toLowerStr(arg(parts, n, 2)) != "desc";
+            bool asc = toLower(arg(parts, n, 2)) != "desc";
             long cmps = library.sortBy(field, asc);
-            std::ostringstream extra;
+            ostringstream extra;
             extra << "\"sortStats\":{\"field\":\"" << field << "\",\"ascending\":" << (asc ? "true" : "false")
                   << ",\"comparisons\":" << cmps << ",\"n\":" << library.size() << "}";
-            return buildResponse(true, "Sorted library by " + field + (asc ? " (A→Z)" : " (Z→A)") + " with " + intToStr(cmps) + " comparisons.",
+            return buildResponse(true, "Sorted library by " + field + (asc ? " (A→Z)" : " (Z→A)") + " with " + numToStr(cmps) + " comparisons.",
                                  "Merge Sort on SLL", "split(slow/fast) -> sort halves -> merge by relinking", "O(N log N)", extra.str());
         }
 
         if (cmd == "GROUP_BY") {
-            std::string field = toLowerStr(arg(parts, n, 1)) == "album" ? "album" : "artist";
+            string field = toLower(arg(parts, n, 1)) == "album" ? "album" : "artist";
             GroupBST tree;
             for (SNode* s = library.first(); s != nullptr; s = s->next) {
                 tree.insert(field == "album" ? s->data.album : s->data.artist, s->data);
             }
-            std::ostringstream extra;
+            ostringstream extra;
             extra << "\"groups\":{\"field\":\"" << field << "\",\"nodes\":" << tree.size()
                   << ",\"height\":" << tree.height() << ",\"comparisons\":" << tree.comparisonCount()
                   << ",\"items\":" << tree.groupsJson() << ",\"tree\":" << tree.treeJsonStr() << "}";
-            return buildResponse(true, "Grouped by " + field + " into " + intToStr(tree.size()) + " BST nodes.",
+            return buildResponse(true, "Grouped by " + field + " into " + numToStr(tree.size()) + " BST nodes.",
                                  "Binary Search Tree", "insert each song, then in-order traversal", "O(N log N) avg, O(N²) worst",
                                  extra.str());
         }
 
         if (cmd == "TOP_PLAYED") {
-            int k = parseIntSafe(arg(parts, n, 1), 10);
+            int k = toInt(arg(parts, n, 1), 10);
             if (k <= 0) k = 10;
             MaxHeap heap(library.size());
             for (SNode* s = library.first(); s != nullptr; s = s->next) {
                 if (s->data.plays > 0) heap.append(s->data.plays, &s->data);
             }
             heap.heapify();
-            std::string heapArray = heap.arrayJson();
-            std::ostringstream top;
+            string heapArray = heap.arrayJson();
+            ostringstream top;
             top << "[";
             HeapItem item;
-            for (int i = 0; i < k && heap.extractMax(item); ++i) {
+            for (int i = 0; i < k && heap.removeMax(item); ++i) {
                 if (i > 0) top << ",";
                 top << songToJson(*item.song);
             }
             top << "]";
-            std::ostringstream extra;
+            ostringstream extra;
             extra << "\"topPlayed\":" << top.str() << ",\"heap\":" << heapArray;
             return buildResponse(true, "Built max-heap of play counts.", "Binary Max-Heap",
                                  "bottom-up heapify, then extract-max k times", "O(N + k log N)", extra.str());
         }
 
-        // ------------------------------------------------------------------
-        // Playlists (DLL) and the playlist collection (list of lists)
-        // ------------------------------------------------------------------
+        // --- playlist commands (DLL + list of lists) ---
         if (cmd == "ADD_PL") {
-            std::string id = arg(parts, n, 1);
+            string id = arg(parts, n, 1);
             const Song* found = library.findById(id);
             if (!found) {
                 return buildResponse(false, "Song ID '" + id + "' not found in Master Library.",
@@ -2163,7 +2117,7 @@ public:
 
         if (cmd == "REM_PL") {
             Song removed;
-            if (!doRemovePl(arg(parts, n, 1), removed, err)) {
+            if (!removeFromPlaylist(arg(parts, n, 1), removed, err)) {
                 return buildResponse(false, err, "Doubly Linked List (DLL)", "removeTrack() failed", "O(N)");
             }
             redoStack.clear();
@@ -2195,12 +2149,12 @@ public:
         }
 
         if (cmd == "MOVE_PL") {
-            std::string id = arg(parts, n, 1);
-            int pos = parseIntSafe(arg(parts, n, 2), -1);
+            string id = arg(parts, n, 1);
+            int pos = toInt(arg(parts, n, 2), -1);
             if (pos < 0 || !pl().moveTrack(id, pos, err)) {
                 return buildResponse(false, err.empty() ? "Invalid position." : err, "Doubly Linked List (DLL)", "moveTrack() failed", "O(N)");
             }
-            return buildResponse(true, "Moved song to position " + intToStr(pos + 1) + ".",
+            return buildResponse(true, "Moved song to position " + numToStr(pos + 1) + ".",
                                  "Doubly Linked List (DLL)", "unlink(node); relink before target", "O(N)");
         }
 
@@ -2233,17 +2187,15 @@ public:
         }
 
         if (cmd == "PL_DELETE") {
-            std::string name = arg(parts, n, 1);
+            string name = arg(parts, n, 1);
             if (!playlists.remove(name, err)) return buildResponse(false, err, "List of Lists", "remove() failed", "O(P)");
             return buildResponse(true, "Deleted playlist '" + name + "'.",
                                  "List of Lists (SLL of DLLs)", "prev->next = curr->next; delete DLL + node", "O(P + M)");
         }
 
-        // ------------------------------------------------------------------
-        // Repeat-All Loop (CLL)
-        // ------------------------------------------------------------------
+        // --- repeat loop commands (CLL) ---
         if (cmd == "ADD_CLL") {
-            std::string id = arg(parts, n, 1);
+            string id = arg(parts, n, 1);
             const Song* found = library.findById(id);
             if (!found) {
                 return buildResponse(false, "Song ID '" + id + "' not found in Master Library.",
@@ -2258,7 +2210,7 @@ public:
 
         if (cmd == "REM_CLL") {
             Song removed;
-            if (!doRemoveCll(arg(parts, n, 1), removed, err)) {
+            if (!removeFromLoop(arg(parts, n, 1), removed, err)) {
                 return buildResponse(false, err, "Circular Linked List (CLL)", "removeTrack() failed", "O(N)");
             }
             redoStack.clear();
@@ -2286,14 +2238,12 @@ public:
             return playResponse(played,
                                 wrapped ? "Wrapped tail->next == head: '" + played.title + "'." : "Loop next: '" + played.title + "'.",
                                 "Circular Linked List (CLL)", "current = current->next (cyclic)", "O(1)",
-                                std::string("\"loopWrapped\":") + (wrapped ? "true" : "false"));
+                                string("\"loopWrapped\":") + (wrapped ? "true" : "false"));
         }
 
-        // ------------------------------------------------------------------
-        // Up Next Queue (FIFO)
-        // ------------------------------------------------------------------
+        // --- up next queue commands ---
         if (cmd == "ENQUEUE") {
-            std::string id = arg(parts, n, 1);
+            string id = arg(parts, n, 1);
             const Song* found = library.findById(id);
             if (!found) {
                 return buildResponse(false, "Song ID '" + id + "' not found in Master Library.",
@@ -2316,7 +2266,7 @@ public:
 
         if (cmd == "REM_QUEUE") {
             Song removed;
-            if (!playQueue.removeAt(parseIntSafe(arg(parts, n, 1), -1), removed, err)) {
+            if (!playQueue.removeAt(toInt(arg(parts, n, 1), -1), removed, err)) {
                 return buildResponse(false, err, "Linked Queue (FIFO)", "removeAt() failed", "O(N)");
             }
             return buildResponse(true, "Removed '" + removed.title + "' from Up Next.",
@@ -2328,11 +2278,9 @@ public:
             return buildResponse(true, "Cleared Up Next.", "Linked Queue (FIFO)", "delete all QNodes", "O(N)");
         }
 
-        // ------------------------------------------------------------------
-        // Stacks: Recently Played, Undo, Redo
-        // ------------------------------------------------------------------
+        // --- history, undo and redo (stacks) ---
         if (cmd == "PUSH_HIST") {
-            std::string id = arg(parts, n, 1);
+            string id = arg(parts, n, 1);
             const Song* found = library.findById(id);
             if (!found) {
                 return buildResponse(false, "Song ID '" + id + "' not found in Master Library.",
@@ -2373,14 +2321,14 @@ public:
             }
             Song removed;
             bool ok = false;
-            if (act.actionType == "DELETE_LIB") ok = doDeleteLib(act.song.id, removed, err);
+            if (act.actionType == "DELETE_LIB") ok = deleteFromLibrary(act.song.id, removed, err);
             else if (act.actionType == "REMOVE_PL") {
-                std::string prevActive = playlists.activeName();
-                std::string e2;
+                string prevActive = playlists.activeName();
+                string e2;
                 if (playlists.find(act.context) != nullptr) playlists.switchTo(act.context, e2);
-                ok = doRemovePl(act.song.id, removed, err);
+                ok = removeFromPlaylist(act.song.id, removed, err);
                 playlists.switchTo(prevActive, e2);
-            } else if (act.actionType == "REMOVE_CLL") ok = doRemoveCll(act.song.id, removed, err);
+            } else if (act.actionType == "REMOVE_CLL") ok = removeFromLoop(act.song.id, removed, err);
             if (!ok) {
                 return buildResponse(false, "Redo failed: " + err, "Linked Stack (LIFO)", "re-apply failed", "O(N)");
             }
@@ -2388,16 +2336,14 @@ public:
                                  "Linked Stack (LIFO)", "pop Redo -> re-apply -> push Undo", "O(N)");
         }
 
-        // ------------------------------------------------------------------
-        // Persistence & maintenance
-        // ------------------------------------------------------------------
+        // --- save, load and reset ---
         if (cmd == "SAVE") {
-            std::string path = arg(parts, n, 1);
+            string path = arg(parts, n, 1);
             int lines = 0;
             if (path.empty() || !saveTo(path, err, lines)) {
-                return quickResponse(false, path.empty() ? "SAVE needs a file path." : err);
+                return simpleReply(false, path.empty() ? "SAVE needs a file path." : err);
             }
-            return quickResponse(true, "Saved " + intToStr(library.size()) + " songs to disk.");
+            return simpleReply(true, "Saved " + numToStr(library.size()) + " songs to disk.");
         }
 
         if (cmd == "LOAD") {
@@ -2405,7 +2351,7 @@ public:
             if (!loadFrom(arg(parts, n, 1), err, songs)) {
                 return buildResponse(false, err, "File I/O", "LOAD failed", "O(N)");
             }
-            return buildResponse(true, "Loaded " + intToStr(songs) + " songs from disk.",
+            return buildResponse(true, "Loaded " + numToStr(songs) + " songs from disk.",
                                  "File I/O -> all structures", "parse lines, rebuild SLL/DLLs/CLL/Queue/Stack", "O(N)");
         }
 
@@ -2419,19 +2365,19 @@ public:
 };
 
 int main() {
-    std::ios::sync_with_stdio(false);
-    std::cin.tie(nullptr);
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
 
-    HyperNodeEngine engine;
-    std::string line;
+    MusicEngine engine;
+    string line;
 
-    while (std::getline(std::cin, line)) {
-        std::string trimmed = trimStr(line);
+    while (getline(cin, line)) {
+        string trimmed = trim(line);
         if (trimmed == "EXIT") {
-            std::cout << "{\"ok\":true,\"message\":\"Engine shutting down cleanly.\"}\n" << std::flush;
+            cout << "{\"ok\":true,\"message\":\"Engine shutting down cleanly.\"}\n" << flush;
             break;
         }
-        std::cout << engine.execute(line) << "\n" << std::flush;
+        cout << engine.runCommand(line) << "\n" << flush;
     }
     return 0;
 }

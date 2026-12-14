@@ -26,7 +26,7 @@ const libraryFile = () => path.join(dataDir(), 'library.hnl');
 const coversDir = () => path.join(dataDir(), 'covers');
 const coverIndexFile = () => path.join(coversDir(), 'index.json');
 
-/* ───────────────────────── C++ engine bridge ───────────────────────── */
+// ----- C++ engine bridge -----
 
 function getEnginePath() {
   return app.isPackaged ? path.join(process.resourcesPath, 'dsa_engine.exe') : path.join(__dirname, 'dsa_engine.exe');
@@ -83,7 +83,7 @@ function sendEngineCommand(cmdLine) {
   });
 }
 
-/* ───────────────────────── Persistence (autosave) ───────────────────────── */
+// ----- Persistence (autosave) -----
 
 let saveTimer = null;
 function scheduleSave() {
@@ -109,7 +109,7 @@ async function runCommand(cmdLine) {
   return res;
 }
 
-/* ───────────────────────── Covers (cached album art) ───────────────────────── */
+// ----- Covers (cached album art) -----
 
 let coverIndex = {};
 function loadCoverIndex() {
@@ -138,7 +138,7 @@ function storeCover(fileUrl, picture) {
   coverIndex[fileUrl] = pathToFileURL(target).href;
 }
 
-/* ───────────────────────── Folder scanning ───────────────────────── */
+// ----- Folder scanning -----
 
 function sanitizeField(val) {
   return String(val ?? '').replace(/[|\r\n]+/g, ' ').trim();
@@ -257,7 +257,7 @@ async function scanFolderIntoLibrary(folderPath, onProgress, defaultAlbum) {
   return { folderPath, totalFound: audioFiles.length, added, duplicates, failed, state: finalState };
 }
 
-/* ───────────────────────── Music folders (group / remove) ───────────────────────── */
+// ----- Music folders (group / remove) -----
 
 function songDir(filePath) {
   try {
@@ -328,7 +328,7 @@ async function undoTimes(times) {
   return { restored, state: await sendEngineCommand('GET_STATE') };
 }
 
-/* ───────────────────────── Demo tracks ───────────────────────── */
+// ----- Demo tracks -----
 
 // Real demo songs live in demo_tracks/ (project folder in dev, resources/ when packaged)
 function bundledDemoDir() {
@@ -429,7 +429,7 @@ function generateToneDemos(sampleDir) {
   return sampleDir;
 }
 
-/* ───────────────────────── Lyrics (.lrc / .txt next to the audio file) ───────────────────────── */
+// ----- Lyrics (.lrc / .txt next to the audio file) -----
 
 function readLyrics(fileUrl) {
   try {
@@ -448,7 +448,7 @@ function readLyrics(fileUrl) {
   return null;
 }
 
-/* ───────────────────────── Window, mini player, tray ───────────────────────── */
+// ----- Window, mini player, tray -----
 
 function iconPath() {
   return path.join(__dirname, 'build', 'icon.png');
@@ -543,7 +543,7 @@ function createTray() {
   updateTrayMenu();
 }
 
-/* ───────────────────────── App lifecycle & IPC ───────────────────────── */
+// ----- App lifecycle & IPC -----
 
 app.whenReady().then(async () => {
   app.setAppUserModelId('com.ist.hypernode.musicplayer');

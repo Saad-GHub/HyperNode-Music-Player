@@ -113,7 +113,7 @@ function StackColumn({ title, items, render, empty }) {
   );
 }
 
-/* ───────────── Live structures ───────────── */
+// ----- Live structures -----
 
 function LiveTab() {
   const p = usePlayer();
@@ -198,7 +198,7 @@ function LiveTab() {
   );
 }
 
-/* ───────────── Hash table ───────────── */
+// ----- Hash table -----
 
 function HashTab() {
   const p = usePlayer();
@@ -277,7 +277,7 @@ function HashTab() {
   );
 }
 
-/* ───────────── BST ───────────── */
+// ----- BST -----
 
 function layoutTree(root) {
   const nodes = [];
@@ -368,7 +368,7 @@ function BstTab() {
   );
 }
 
-/* ───────────── Heap ───────────── */
+// ----- Heap -----
 
 function HeapTab() {
   const p = usePlayer();
@@ -420,7 +420,7 @@ function HeapTab() {
   );
 }
 
-/* ───────────── Merge sort ───────────── */
+// ----- Merge sort -----
 
 function SortTab() {
   const p = usePlayer();
@@ -488,7 +488,7 @@ function SortTab() {
   );
 }
 
-/* ───────────── Complexity table ───────────── */
+// ----- Complexity table -----
 
 const COMPLEXITY = [
   ['Library', 'Singly Linked List + Hash', 'Add song', 'O(1) avg', 'tail pointer + hash duplicate check'],
@@ -539,7 +539,7 @@ function ComplexityTab() {
   );
 }
 
-/* ───────────── Memory & trace ───────────── */
+// ----- Memory & trace -----
 
 function MemoryTab() {
   const p = usePlayer();
